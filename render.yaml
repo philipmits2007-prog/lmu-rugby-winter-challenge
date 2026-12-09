@@ -2,21 +2,25 @@ services:
   - type: web
     name: lmu-rugby-winter-challenge
     runtime: node
-    plan: starter
+    plan: free
+    region: ohio
     buildCommand: npm install --omit=dev
     startCommand: npm start
-    disk:
-      name: rugby-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_VERSION
         value: 22.16.0
       - key: NODE_ENV
         value: production
-      - key: DATA_DIR
-        value: /var/data
+      - key: DATABASE_URL
+        fromDatabase:
+          name: lmu-rugby-winter-db
+          property: connectionString
       - key: BOARD_EMAIL
         sync: false
       - key: BOARD_PASSWORD
         sync: false
+databases:
+  - name: lmu-rugby-winter-db
+    plan: free
+    region: ohio
+    ipAllowList: []

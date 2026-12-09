@@ -1,6 +1,6 @@
 # LMU Rugby Winter Challenge | Launch edition
 
-A Node.js 22 + SQLite app. Single-server shared database, private image storage, password-based accounts, server-scored points, role-gated APIs, auto-refresh every 15 seconds on ranking screens. No external libraries. This package is not deployed yet.
+A Node.js 22 + PostgreSQL app in production; SQLite for local tests. Single-server shared database, private image storage, password-based accounts, server-scored points, role-gated APIs, auto-refresh every 15 seconds on ranking screens. Uses pg for production database access. This package is not deployed yet.
 
 ## Run locally
 Install Node 22.13 or newer. In a terminal inside this folder:
@@ -13,10 +13,10 @@ Visit http://localhost:3000. Change the initial password immediately. The databa
 
 ## Publish on Render
 1. Create a private Git repository containing this folder's files (including render.yaml). Do not commit any credentials or data.
-2. In Render, create a Blueprint from the repository. The included blueprint requests a paid Starter web service and a persistent disk; review current pricing before accepting. One instance only, since SQLite is on a local disk.
+2. In Render, create a Blueprint from the repository. The included blueprint requests a free web service and free PostgreSQL database (1 GB, expires after 30 days). Keep one instance; export results before the database expires.
 3. Enter your real `BOARD_EMAIL` and a unique random `BOARD_PASSWORD` (at least 12 characters) as secret environment variables when prompted. Do not paste these into source code. Deploy and open the generated HTTPS URL. Share only the URL, not credentials. Change the first password; the environment values are only used for initial bootstrap on an empty database.
 4. In Team setup, create teams and individually issue player, captain and board accounts with unique temporary passwords. Send credentials privately. Every account must change the initial password. Assign a team to any board member who also competes. Do not grant E-Board privileges to ordinary captains.
-5. Confirm dates and scoring in Settings. Verify the service retains data after a restart before inviting players. Configure disk/database backup and retention procedures. Review privacy practices with the club. Test on real phones and HTTPS before launch.
+5. Confirm dates and scoring in Settings. Verify the service retains data after a restart before inviting players. Free PostgreSQL has no managed backups; export scores regularly and retain an approved backup of competition data. Review privacy practices with the club. Test on real phones and HTTPS before launch.
 
 ## Defaults and decisions
 - Start December 18, 2026 (editable). Last workout January 5, 2027. Blackout December 30 through January 5, Pacific time. January 6 is earliest reveal date; board must explicitly publish after reviewing all pending records. Blackout persists until then.
