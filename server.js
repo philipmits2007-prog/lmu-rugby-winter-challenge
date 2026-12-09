@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS teams(id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL);
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,pass TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('board','captain','player')),team TEXT REFERENCES teams(id),must_change INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid TEXT REFERENCES users(id),expires BIGINT NOT NULL);
 CREATE TABLE IF NOT EXISTS logs(id TEXT PRIMARY KEY,uid TEXT REFERENCES users(id),date TEXT NOT NULL,activity TEXT NOT NULL,minutes INTEGER NOT NULL,note TEXT NOT NULL,status TEXT NOT NULL,proof BYTEA,mime TEXT,created BIGINT NOT NULL,reviewer TEXT);
-CREATE TABLE IF NOT EXISTS await settings(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY,n INTEGER NOT NULL,until BIGINT NOT NULL);`);
 }else{
  if(process.env.NODE_ENV==='production')throw Error('DATABASE_URL required for production; refusing ephemeral storage.');
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS teams(id TEXT PRIMARY KEY,name TEXT UNIQUE NOT NULL);
 CREATE TABLE IF NOT EXISTS users(id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT UNIQUE NOT NULL,pass TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('board','captain','player')),team TEXT REFERENCES teams(id),must_change INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY,uid TEXT REFERENCES users(id),expires INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS logs(id TEXT PRIMARY KEY,uid TEXT REFERENCES users(id),date TEXT NOT NULL,activity TEXT NOT NULL,minutes INTEGER NOT NULL,note TEXT NOT NULL,status TEXT NOT NULL,proof BLOB,mime TEXT,created INTEGER NOT NULL,reviewer TEXT);
-CREATE TABLE IF NOT EXISTS await settings(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1),data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY,n INTEGER NOT NULL,until INTEGER NOT NULL);`);
 }
 const defaultSettings={start:'2026-12-18',end:'2027-01-05',blackout:'2026-12-30',reveal:'2027-01-06',cap:5,minimum:10,teamBonus:20,requireProof:true,published:false,weeklyChallenge:'Complete an individual fitness challenge assigned by the club.'};
