@@ -46,6 +46,31 @@ let u=await me(req);if(!u)err(401,'Sign in first.');if(p==='/api/logout'&&m==='P
 if(p==='/api/log'&&m==='POST'){let b=await body(req),a=A[b.activity];if(!u.team)err(400,'Your account must be assigned to a team to log workouts.');if(s.published||today()>s.end)err(400,'Competition logging is closed.');if(!a||!dateOK(b.date)||b.date<s.start||b.date>s.end||b.date>today())err(400,'Choose a valid challenge date and activity.');let mins=a.freq?0:Number(b.minutes);if(!Number.isInteger(mins)||mins<a.mins||mins>1440)err(400,'Minimum duration not met.');let note=str(b.note,500),[buf,mime]=proof(b);if(s.requireProof&&!buf)err(400,'Attach workout evidence.');if(a.freq==='week'&&(await db.prepare("SELECT date FROM logs WHERE uid=? AND activity=? AND status!='rejected'").all(u.id,a.id)).some(l=>week(l.date)===week(b.date)))err(400,'Weekly bonus already submitted.');if(!a.freq&&(await db.prepare("SELECT id FROM logs WHERE uid=? AND date=? AND activity=? AND status!='rejected'").get(u.id,b.date,a.id)))err(400,'This category is already logged for that date.');(await db.prepare('INSERT INTO logs VALUES(?,?,?,?,?,?,?,?,?,?,?)').run(uid(),u.id,b.date,a.id,mins,note,'pending',buf,mime,Date.now(),null));return reply(res,200,{ok:true})}
 if(p.startsWith('/api/proof/')&&m==='GET'){let l=(await db.prepare('SELECT logs.*,users.team FROM logs JOIN users ON users.id=logs.uid WHERE logs.id=?').get(p.split('/').pop()));if(!l||!l.proof)err(404,'Evidence not found.');if(l.uid!==u.id&&u.role!=='board'&&!(u.role==='captain'&&!locked(s)&&u.team===l.team))err(403,'Evidence is private.');res.writeHead(200,{'Content-Type':l.mime,'Content-Disposition':'inline'});return res.end(l.proof)}
 if(p==='/api/review'&&m==='POST'){let b=await body(req),l=(await db.prepare('SELECT logs.*,users.team FROM logs JOIN users ON users.id=logs.uid WHERE logs.id=?').get(b.id));if(!l||!['approved','rejected'].includes(b.status))err(400,'Invalid review.');if(s.published)err(400,'Results are published and locked.');if(u.role!=='board'&&!(u.role==='captain'&&!locked(s)&&u.team&&u.team===l.team&&u.id!==l.uid))err(403,'Not authorized to review.');if(u.role!=='board'&&l.status!=='pending')err(403,'Only E-Board can change an existing review.');if(b.status==='approved'){let a=A[l.activity],others=(await db.prepare("SELECT date FROM logs WHERE uid=? AND activity=? AND id!=? AND status='approved'").all(l.uid,l.activity,l.id));if((a.freq==='week'&&others.some(x=>week(x.date)===week(l.date)))||(!a.freq&&others.some(x=>x.date===l.date)))err(400,'An approved entry already exists for this category and period.');}(await db.prepare('UPDATE logs SET status=?,reviewer=? WHERE id=?').run(b.status,u.id,l.id));return reply(res,200,{ok:true})}
+if(p==='/api/balanced-teams'&&m==='POST'){
+ admin(u);const b=await body(req);
+ if(s.published)err(400,'Competition locked.');
+ if(!Array.isArray(b.captains)||b.captains.length<2||b.captains.length>40)err(400,'Enter 2–40 team captains.');
+ const specs=b.captains.map(x=>({email:str(x?.email,254).toLowerCase(),name:str(x?.name,60)}));
+ if(specs.some((x,i)=>!validEmail(x.email)||!x.name||x.name!==b.captains[i]?.name?.trim()))err(400,'Each captain needs a valid email and team name of up to 60 characters.');
+ if(new Set(specs.map(x=>x.email)).size!==specs.length||new Set(specs.map(x=>x.name.toLowerCase())).size!==specs.length)err(400,'Captain emails and team names must be unique.');
+ await db.exec('BEGIN');
+ try{
+  if((await db.prepare('SELECT id FROM teams').get())||(await db.prepare('SELECT id FROM users WHERE team IS NOT NULL').get())||(await db.prepare('SELECT id FROM logs').get()))err(400,'Balanced setup is available only before teams or workout records exist.');
+  const users=await db.prepare('SELECT id,email,role FROM users ORDER BY email').all();
+  const captains=specs.map(x=>users.find(v=>v.email===x.email));
+  if(captains.some(x=>!x))err(400,'Every captain must already have an account.');
+  const teams=specs.map((x,i)=>({id:uid(),name:x.name,members:[captains[i]]}));
+  const ids=new Set(captains.map(x=>x.id)),rest=users.filter(x=>!ids.has(x.id));
+  for(let i=rest.length-1;i>0;i--){const j=crypto.randomInt(i+1);[rest[i],rest[j]]=[rest[j],rest[i]];}
+  rest.forEach((v,i)=>teams[i%teams.length].members.push(v));
+  for(const t of teams){
+   await db.prepare('INSERT INTO teams VALUES(?,?)').run(t.id,t.name);
+   for(const v of t.members)await db.prepare('UPDATE users SET team=?,role=? WHERE id=?').run(t.id,v.role==='board'?'board':ids.has(v.id)?'captain':v.role,v.id);
+  }
+  await db.exec('COMMIT');
+  return reply(res,200,{ok:true,teams:teams.map(t=>({name:t.name,size:t.members.length})),assigned:users.length});
+ }catch(e){await db.exec('ROLLBACK');throw e;}
+}
 if(p==='/api/team'&&m==='POST'){admin(u);let b=await body(req),n=str(b.name,60);if(!n)err(400,'Team name required.');if(s.published)err(400,'Competition locked.');(await db.prepare('INSERT INTO teams VALUES(?,?)').run(uid(),n));return reply(res,200,{ok:true})}
 if(p==='/api/team-rename'&&m==='POST'){admin(u);let b=await body(req),n=str(b.name,60),id=str(b.id,100);if(!n)err(400,'Team name required.');if(s.published)err(400,'Competition locked.');if(!(await db.prepare('SELECT id FROM teams WHERE id=?').get(id)))err(404,'Team not found.');await db.prepare('UPDATE teams SET name=? WHERE id=?').run(n,id);return reply(res,200,{ok:true})}
 if(p==='/api/users-bulk'&&m==='POST'){
