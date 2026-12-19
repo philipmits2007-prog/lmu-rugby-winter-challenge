@@ -89,6 +89,29 @@ if(p==='/api/users-bulk'&&m==='POST'){
  return reply(res,200,{ok:true,created:added,existing:members.length-added,total:members.length});
 }
 if(p==='/api/user'&&m==='POST'){admin(u);let b=await body(req),n=str(b.name,60),e=str(b.email,254).toLowerCase();if(!n||!validEmail(e)||!validPass(b.password)||!['player','captain','board'].includes(b.role))err(400,'Name, valid email, role and temporary password (12+ characters) required.');let team=b.team||null;if(team&&!(await db.prepare('SELECT id FROM teams WHERE id=?').get(team)))err(400,'Unknown team.');if(b.role!=='board'&&!team)err(400,'Assign a team.');if(s.published)err(400,'Competition locked.');(await db.prepare('INSERT INTO users VALUES(?,?,?,?,?,?,1)').run(uid(),n,e,password(b.password),b.role,team));return reply(res,200,{ok:true})}
+if(p==='/api/roster-adjust'&&m==='POST'){
+ admin(u);const b=await body(req);if(s.published)err(400,'Competition locked.');
+ if(!Array.isArray(b.updates)||!b.updates.length||b.updates.length>100)err(400,'Enter 1–100 player adjustments.');
+ const updates=b.updates.map(x=>({email:str(x?.email,254).toLowerCase(),team:x?.team}));
+ if(updates.some(x=>!validEmail(x.email)||!(x.team===null||(typeof x.team==='string'&&x.team.length>0&&x.team.length<=100))))err(400,'Each adjustment needs a valid email and team or REMOVE.');
+ if(new Set(updates.map(x=>x.email)).size!==updates.length)err(400,'An email may appear only once.');
+ await db.exec('BEGIN');
+ try{
+  const changes=[];
+  for(const x of updates){
+   const member=await db.prepare('SELECT id,role,team FROM users WHERE email=?').get(x.email);
+   if(!member)err(400,'Unknown member: '+x.email);
+   if(member.role!=='player')err(400,'Only regular player team assignments can be adjusted in bulk.');
+   if(x.team===member.team)continue;
+   if(await db.prepare('SELECT id FROM logs WHERE uid=?').get(member.id))err(400,'Team assignment is locked after a player submits a workout: '+x.email);
+   if(x.team!==null&&!(await db.prepare('SELECT id FROM teams WHERE id=?').get(x.team)))err(400,'Unknown team.');
+   changes.push({id:member.id,team:x.team});
+  }
+  for(const x of changes)await db.prepare('UPDATE users SET team=? WHERE id=?').run(x.team,x.id);
+  await db.exec('COMMIT');
+  return reply(res,200,{ok:true,removed:changes.filter(x=>x.team===null).length,assigned:changes.filter(x=>x.team!==null).length});
+ }catch(e){await db.exec('ROLLBACK');throw e;}
+}
 if(p==='/api/user-update'&&m==='POST'){admin(u);let b=await body(req),target=(await db.prepare('SELECT * FROM users WHERE id=?').get(b.id));if(!target)err(404,'Account not found.');if(b.password){if(!validPass(b.password))err(400,'Temporary password needs 12+ characters.');(await db.prepare('UPDATE users SET pass=?,must_change=1 WHERE id=?').run(password(b.password),b.id));(await db.prepare('DELETE FROM sessions WHERE uid=?').run(b.id))}else{if(s.published||(await db.prepare('SELECT id FROM logs WHERE uid=?').get(b.id)))err(400,'Team assignment is locked after a player submits a workout.');if(!(await db.prepare('SELECT id FROM teams WHERE id=?').get(b.team)))err(400,'Unknown team.');(await db.prepare('UPDATE users SET team=? WHERE id=?').run(b.team,b.id))}return reply(res,200,{ok:true})}
 if(p==='/api/settings'&&m==='POST'){admin(u);let b=await body(req);if(s.published)err(400,'Published settings are locked.');let v={...s,start:b.start,end:b.end,blackout:b.blackout,reveal:b.reveal,cap:Number(b.cap),minimum:Number(b.minimum),teamBonus:Number(b.teamBonus),requireProof:b.requireProof===true,weeklyChallenge:str(b.weeklyChallenge,500)};if(![v.start,v.end,v.blackout,v.reveal].every(dateOK)||!(v.start<=v.blackout&&v.blackout<=v.end&&v.end<v.reveal)||v.end>add(v.start,366)||!Number.isInteger(v.cap)||v.cap<1||v.cap>30||!Number.isInteger(v.minimum)||v.minimum<1||v.minimum>100||!Number.isInteger(v.teamBonus)||v.teamBonus<0||v.teamBonus>1000)err(400,'Check dates and point ranges.');if(today()>=s.blackout&&v.blackout>today())err(400,'Cannot reopen the leaderboard during the blackout.');(await db.prepare('UPDATE settings SET data=? WHERE id=1').run(JSON.stringify(v)));return reply(res,200,{ok:true})}
 if(p==='/api/publish'&&m==='POST'){admin(u);if(today()<s.reveal)err(400,'Results cannot be revealed before reveal day.');if((await db.prepare("SELECT id FROM logs WHERE status='pending'").get()))err(400,'Review all pending submissions first.');s.published=true;(await db.prepare('UPDATE settings SET data=? WHERE id=1').run(JSON.stringify(s)));return reply(res,200,{ok:true})}
